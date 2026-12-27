@@ -146,6 +146,24 @@ def test_код_валюты_приводится_к_верхнему_регис
     assert fx.normalize_currency(" ils ") == "ILS"
 
 
+def test_nis_считается_шекелем():
+    """Израильское написание шекеля. Без синонима курс `NIS` не находился
+    ни в ECB, ни в НБГ, и расход уезжал без суммы в евро."""
+    assert fx.normalize_currency("NIS") == "ILS"
+    assert fx.normalize_currency(" nis ") == "ILS"
+
+
+def test_канонический_код_не_теряет_прочитанное():
+    """Синоним заменяется, незнакомое остаётся как прочла модель:
+    годится ли оно для курса, решает normalize_currency."""
+    from app.core import currency
+    assert currency.canonical("Nis") == "ILS"
+    assert currency.canonical("kzt") == "KZT"
+    assert currency.canonical("EURO") == "EURO"
+    assert currency.canonical("  ") is None
+    assert currency.canonical(None) is None
+
+
 def test_лари_у_нбг_не_спрашивают():
     """Лари — база НБГ, и на `?currencies=GEL` он отдаёт пустой массив.
 

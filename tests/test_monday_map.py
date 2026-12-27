@@ -90,6 +90,14 @@ def test_валюта_едет_лейблом_а_сумма_в_евро():
     assert values[monday_map.CURRENCY] == {"label": "ILS"}
 
 
+def test_nis_едет_на_доску_как_ils():
+    """Варианта NIS в колонке Currency нет: 22.12.2026 строка с ним
+    отвергалась доской, и очередь записи стояла пять дней."""
+    doc = make_doc(currency="nis", amount=Decimal("6927"), amount_eur=None)
+    assert monday_map.fields(doc)[monday_map.CURRENCY] == {"label": "ILS"}
+    assert monday_map.original_amount(doc).startswith("6927.00 ILS")
+
+
 def test_оригинал_суммы_объясняет_цифру_в_евро():
     """Через полгода пересчёт должно быть чем объяснить, не поднимая базу."""
     doc = make_doc(currency="GEL", amount=Decimal("1720"), amount_eur=Decimal("574.73"),

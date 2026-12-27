@@ -31,6 +31,7 @@ from decimal import Decimal, ROUND_HALF_UP
 import httpx
 from sqlalchemy import select
 
+from app.core import currency as currency_codes
 from app.core.config import get_settings
 from app.db.models import FxRate
 from app.db.session import session_scope
@@ -99,10 +100,8 @@ class Quote:
 
 
 def normalize_currency(currency: str | None) -> str | None:
-    if not currency:
-        return None
-    code = currency.strip().upper()
-    return code if code.isalpha() and len(code) == 3 else None
+    code = currency_codes.canonical(currency)
+    return code if code and code.isalpha() and len(code) == 3 else None
 
 
 def nbg_needs_request(currency: str) -> bool:

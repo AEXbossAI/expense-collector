@@ -16,6 +16,7 @@ import urllib.parse
 from datetime import date
 from decimal import Decimal
 
+from app.core import currency as currency_codes
 from app.core import naming
 from app.db.models import DocKind, Document, Source
 
@@ -137,7 +138,7 @@ def original_amount(doc: Document) -> str | None:
     """
     if doc.amount is None or not doc.currency:
         return None
-    text = f"{_money(doc.amount)} {doc.currency.upper()}"
+    text = f"{_money(doc.amount)} {currency_codes.canonical(doc.currency)}"
     if doc.fx_rate is not None and doc.fx_source and doc.fx_source != "eur":
         when = doc.fx_rate_date.isoformat() if doc.fx_rate_date else "?"
         text += f" @ {Decimal(str(doc.fx_rate)).normalize()} ({doc.fx_source}, {when})"
@@ -156,7 +157,7 @@ def fields(doc: Document) -> dict[str, object]:
     if doc.amount_eur is not None:
         out[AMOUNT_EUR] = _money(doc.amount_eur)
     if doc.currency:
-        out[CURRENCY] = {"label": doc.currency.upper()}
+        out[CURRENCY] = {"label": currency_codes.canonical(doc.currency)}
     if doc.doc_date:
         out[DOC_DATE] = {"date": doc.doc_date.isoformat()}
     # Дата оплаты проставляется только у квитанции: у счёта её попросту нет,

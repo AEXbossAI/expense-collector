@@ -12,6 +12,7 @@ from pathlib import Path
 
 from sqlalchemy import select
 
+from app.core import currency as currency_codes
 from app.core import health, naming
 from app.core.config import get_settings
 from app.core.text import clean
@@ -169,7 +170,7 @@ async def _handle_text_only(session, doc: Document) -> None:
 
     doc.company = settings.telegram_company
     doc.amount = verdict.amount
-    doc.currency = verdict.currency
+    doc.currency = currency_codes.canonical(verdict.currency)
     doc.purpose = verdict.purpose
     doc.doc_date = _parse_date(verdict.doc_date) or doc.received_at.date()
     doc.status = Status.filed          # файла нет, перекладывать нечего
@@ -437,6 +438,9 @@ async def note_closed_travel_month(session, doc: Document) -> None:
 def _apply_fields(doc: Document, parsed: llm.ExtractedDoc, text: str | None) -> None:
     doc.vendor = clean(parsed.vendor)
     doc.amount = parsed.amount
+    # Дальше разбор (дедуп, имя файла, business_key) читает parsed.currency,
+    # поэтому код приводится здесь один раз: `NIS` → `ILS`.
+    parsed.currency = currency_codes.canonical(parsed.currency)
     doc.currency = parsed.currency
     doc.purpose = clean(parsed.purpose)
     doc.service_period = clean(parsed.service_period)
