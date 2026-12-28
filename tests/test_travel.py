@@ -125,6 +125,9 @@ class _Dbx:
         self.moves.append((src, dst))
         return dst
 
+    async def list_subfolders(self, path):
+        return []
+
 
 class _Session:
     def add(self, _obj):

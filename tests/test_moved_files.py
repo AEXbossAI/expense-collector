@@ -221,6 +221,9 @@ class _FakeDropbox:
         self.moves.append((src, dst))
         return dst
 
+    async def list_subfolders(self, path):
+        return []
+
 
 async def _file(monkeypatch, session, doc, dbx, located):
     async def _locate(_doc):

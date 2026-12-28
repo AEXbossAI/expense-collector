@@ -21,10 +21,24 @@ def month_folder(when: datetime) -> str:
     return f"{_MONTHS_EN[when.month - 1]}_{when.year}"
 
 
-def is_month_folder(name: str) -> bool:
-    """`September_2026` — да, `+INVOICES WISE` и `2026` — нет."""
+def month_key(name: str) -> str | None:
+    """Месяц, который обозначает папка: `September_2026`.
+
+    Фин директор может дописать к имени своё: в декабре 2026 она завела
+    израильский архив с папками `September_2026_Israel` и
+    `August_2026_Israel` рядом с `October_2026`. Месяц у них тот же, и
+    реестр, сверка и раскладка должны считать их одной папкой месяца.
+    `+INVOICES WISE`, `2026`, `Melnik` — не месяц, None.
+    """
     parts = name.split("_")
-    return len(parts) == 2 and parts[0] in _MONTHS_EN and parts[1].isdigit()
+    if len(parts) >= 2 and parts[0] in _MONTHS_EN and parts[1].isdigit() and len(parts[1]) == 4:
+        return f"{parts[0]}_{parts[1]}"
+    return None
+
+
+def is_month_folder(name: str) -> bool:
+    """`September_2026` и `September_2026_Israel` — да, `+INVOICES WISE` и `2026` — нет."""
+    return month_key(name) is not None
 
 
 def month_of_path(path: str, root: str) -> str | None:
@@ -38,7 +52,7 @@ def month_of_path(path: str, root: str) -> str | None:
         return None
     rel = path[len(prefix):].split("/")
     if len(rel) >= 3 and rel[0].isdigit() and is_month_folder(rel[1]):
-        return rel[1]
+        return month_key(rel[1])
     return None
 
 

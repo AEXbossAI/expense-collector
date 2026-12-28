@@ -88,6 +88,9 @@ class _FakeDropbox:
         self.moves.append((src, dst))
         return dst
 
+    async def list_subfolders(self, path):
+        return []
+
     async def hash_of(self, path):
         return self.hashes.get(path)
 
@@ -250,6 +253,7 @@ def test_реестр_по_папке_а_не_по_дате():
 
 async def _regenerate(monkeypatch, docs, dbx, month="September_2026"):
     monkeypatch.setattr(registry, "get_dropbox", lambda: dbx)
+    monkeypatch.setattr(filer, "get_dropbox", lambda: dbx)
     return await registry.regenerate(_Session(docs), "orlanda_engineering", month)
 
 
@@ -444,3 +448,54 @@ async def test_не_распределяем_откладывает_а_не_уд
     await answers.answer_company(session, 310, "skip", "elena")
     assert doc.status == Status.ignored
     assert doc.dropbox_path == "/_inbox/_ignored/October_2026/310_x.pdf"
+
+
+# ── папки месяца с припиской фин директора (декабрь 2026) ─────────────────
+
+
+def test_приписка_к_папке_месяца_не_меняет_месяц():
+    """С декабря 2026 израильский архив Елены лежит в папках
+    `September_2026_Israel` рядом с `October_2026`."""
+    assert naming.month_key("September_2026_Israel") == "September_2026"
+    assert naming.month_key("October_2026") == "October_2026"
+    assert naming.is_month_folder("August_2026_Israel")
+    for junk in ("Melnik", "2026", "+INVOICES WISE", "September", "September_26", "Static calculation"):
+        assert naming.month_key(junk) is None
+
+
+def test_файл_в_папке_с_припиской_идёт_в_реестр_своего_месяца():
+    path = f"{ROOT}/2026/September_2026_Israel/Vistage_2026-09-02_3540 ILS.pdf"
+    assert naming.month_of_path(path, ROOT) == "September_2026"
+    doc = _doc(1, Source.manual, path, doc_date=date(2026, 9, 2))
+    assert registry.month_of(doc) == "September_2026"
+
+
+def test_приписка_не_даёт_пометки_файл_в_другой_папке():
+    doc = _doc(1, Source.manual, f"{ROOT}/2026/September_2026_Israel/a.pdf")
+    assert "файл в папке" not in registry._notes(doc)
+
+
+def test_сверка_смотрит_папки_с_припиской():
+    assert reconciler._month_in_scope("September_2026_Israel")
+    assert not reconciler._month_in_scope("August_2026_Israel")
+
+
+def test_своя_папка_месяца_рядом_с_папкой_фин_директора_не_заводится():
+    names = ["August_2026_Israel", "September_2026_Israel", "October_2026", "Melnik"]
+    assert filer.pick_month_dir(names, "September_2026") == "September_2026_Israel"
+    assert filer.pick_month_dir(names, "October_2026") == "October_2026"
+    assert filer.pick_month_dir(names, "January_2027") == "January_2027"
+    assert filer.pick_month_dir(names + ["September_2026"], "September_2026") == "September_2026"
+
+
+async def test_реестр_пишется_в_папку_с_припиской(monkeypatch):
+    path = f"{ROOT}/2026/September_2026_Israel/a.pdf"
+    dbx = _FakeDropbox()
+
+    async def _subfolders(p):
+        return ["September_2026_Israel", "October_2026"] if p == f"{ROOT}/2026" else []
+
+    dbx.list_subfolders = _subfolders
+    n = await _regenerate(monkeypatch, [_doc(1, Source.manual, path, doc_date=date(2026, 9, 2))], dbx)
+    assert n == 1
+    assert dbx.uploads[0][0] == f"{ROOT}/2026/September_2026_Israel/_реестр.csv"

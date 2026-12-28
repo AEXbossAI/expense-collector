@@ -28,9 +28,10 @@ _MONTH_NUM = {m: i + 1 for i, m in enumerate(naming._MONTHS_EN)}
 
 def _month_in_scope(folder_name: str) -> bool:
     """Папки раньше RECONCILE_FROM не трогаем совсем."""
-    if not naming.is_month_folder(folder_name):
+    key = naming.month_key(folder_name)
+    if not key:
         return False
-    name, year = folder_name.split("_")
+    name, year = key.split("_")
     key = f"{int(year):04d}-{_MONTH_NUM[name]:02d}"
     return key >= settings.reconcile_from
 

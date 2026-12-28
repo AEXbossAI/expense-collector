@@ -237,6 +237,24 @@ class DropboxClient:
         loop = asyncio.get_running_loop()
         return await loop.run_in_executor(None, self._list_files_sync, path)
 
+    def _list_subfolders_sync(self, path: str) -> list[str] | None:
+        """Имена папок прямо под `path`. None — самой папки нет."""
+        try:
+            res = self._dbx.files_list_folder(path)
+        except ApiError as exc:
+            if "not_found" in str(exc):
+                return None
+            raise
+        entries = list(res.entries)
+        while res.has_more:
+            res = self._dbx.files_list_folder_continue(res.cursor)
+            entries.extend(res.entries)
+        return [e.name for e in entries if isinstance(e, dropbox.files.FolderMetadata)]
+
+    async def list_subfolders(self, path: str) -> list[str] | None:
+        loop = asyncio.get_running_loop()
+        return await loop.run_in_executor(None, self._list_subfolders_sync, path)
+
     # Метода удаления нет намеренно. До 19.10.2026 он был «только для
     # инбокса», но вызывался по любому пути и снёс из папок компаний файлы,
     # положенные фин директором (документы 71 и 187). Отброшенное теперь

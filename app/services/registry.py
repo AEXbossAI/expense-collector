@@ -11,6 +11,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.core import naming
 from app.core.config import get_settings
 from app.db.models import Document, Source, Status
+from app.services import filer
 from app.services.dropbox_client import content_hash, get_dropbox
 
 logger = logging.getLogger(__name__)
@@ -50,7 +51,7 @@ def _notes(doc: Document) -> str:
     root = settings.dropbox_company_roots.get(getattr(doc, "company", None) or "")
     path = getattr(doc, "dropbox_path", None) or ""
     folder = naming.folder_in_month(path, root) if root else None
-    if folder and folder.split("/", 1)[0] != month_of(doc):
+    if folder and naming.month_key(folder.split("/", 1)[0]) != month_of(doc):
         notes.append(f"файл в папке {folder}")
     return "; ".join(notes)
 
@@ -124,8 +125,7 @@ async def regenerate(session: AsyncSession, company: str, month: str) -> int:
 
     docs = [d for d in docs if month_of(d) == month]
 
-    year = month.rsplit("_", 1)[1]
-    path = f"{root.rstrip('/')}/{year}/{month}/{settings.registry_filename}"
+    path = f"{await filer.month_dir(company, month)}/{settings.registry_filename}"
     dbx = get_dropbox()
     data = build_csv(docs)
     existing = await dbx.hash_of(path)

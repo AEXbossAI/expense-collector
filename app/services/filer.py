@@ -92,7 +92,9 @@ async def file_document(
             closed_note = month
             effective = datetime.now(timezone.utc).date()
             logger.info("Месяц %s закрыт, документ %s уходит в текущий", month, doc.id)
-        folder = naming.company_path(company, datetime(effective.year, effective.month, 1))
+        folder = await month_dir(
+            company, naming.month_folder(datetime(effective.year, effective.month, 1))
+        )
     await dbx.ensure_folder(folder)
 
     filename = target_filename(doc, vendor, amount, currency, doc_date)
@@ -127,6 +129,29 @@ async def file_document(
 
     intent.completed_at = datetime.now(timezone.utc)
     return final, closed_note
+
+
+def pick_month_dir(names: list[str], month: str) -> str:
+    """Какую из папок года считать папкой месяца `month`.
+
+    Точное имя, если есть. Иначе папка фин директора с припиской
+    (`September_2026_Israel`): рядом с ней своя `September_2026` не
+    заводится. Нет ни той ни другой — точное имя, папка создастся.
+    """
+    if month in names:
+        return month
+    own = sorted(n for n in names if naming.month_key(n) == month)
+    return own[0] if own else month
+
+
+async def month_dir(company: str, month: str) -> str:
+    """Полный путь папки месяца компании: `<корень>/<год>/<папка месяца>`."""
+    root = settings.dropbox_company_roots.get(company)
+    if not root:
+        raise KeyError(f"Нет корневой папки Dropbox для компании {company!r}")
+    year_dir = f"{root.rstrip('/')}/{month.rsplit('_', 1)[1]}"
+    names = await get_dropbox().list_subfolders(year_dir) or []
+    return f"{year_dir}/{pick_month_dir(names, month)}"
 
 
 def in_company_folder(path: str, company: str) -> bool:
