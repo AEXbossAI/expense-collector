@@ -16,6 +16,7 @@ from __future__ import annotations
 import asyncio
 import logging
 from datetime import date, datetime, timedelta, timezone
+from decimal import Decimal
 
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -168,6 +169,27 @@ async def _convert(doc: Document) -> None:
     doc.fx_source = converted.source
 
 
+async def _usd_equivalent(doc: Document) -> Decimal | None:
+    """Сумма в долларах для валюты, которой нет среди вариантов доски.
+
+    Через евро: сумма в евро уже посчитана, курс доллара к евро берётся
+    на ту же дату. Курса нет — None, строка уедет без валюты.
+    """
+    if monday_map.on_board(doc) or doc.amount_eur is None:
+        return None
+    when = doc.fx_rate_date or doc.doc_date or doc.received_at.date()
+    try:
+        found = await fx.quote(monday_map.FALLBACK_CURRENCY, when)
+    except fx.RateUnavailable as exc:
+        logger.info("Документ %s: доллары не посчитаны: %s", doc.id, exc)
+        return None
+    if found.source != fx.ECB:
+        # Курс НБГ — лари за доллар, а не доллары за евро: умножать на него
+        # сумму в евро нельзя. ECB доллар котирует всегда, это аварийный путь.
+        return None
+    return (Decimal(str(doc.amount_eur)) * found.rate).quantize(Decimal("0.01"))
+
+
 async def _read_back(session: AsyncSession, doc: Document) -> dict[str, str] | None:
     """Читает айтем с доски и забирает правки человека обратно в базу.
 
@@ -219,11 +241,11 @@ async def _read_back(session: AsyncSession, doc: Document) -> dict[str, str] | N
 async def _push(session: AsyncSession, doc: Document) -> None:
     """Создаёт или обновляет айтем. Всё, что может упасть, падает наружу —
     очередь поставит бэкофф и повторит."""
-    values = monday_map.fields(doc)
+    usd = await _usd_equivalent(doc)
     current = await _read_back(session, doc)
     # После чтения правок значения могли поменяться (проект от человека),
-    # поэтому пересобираем.
-    values = monday_map.fields(doc)
+    # поэтому собираем после него.
+    values = monday_map.fields(doc, usd)
 
     if doc.monday_item_id:
         allowed = monday_map.writable(

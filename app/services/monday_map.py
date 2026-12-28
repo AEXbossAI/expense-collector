@@ -131,10 +131,26 @@ def _money(value) -> str | None:
     return str(Decimal(str(value)).quantize(Decimal("0.01")))
 
 
-def original_amount(doc: Document) -> str | None:
+# Варианты колонки Currency на доске. Валюта не из этого списка едет на
+# доску долларами: 22.12.2026 подписка в тенге (KZT) отвергалась доской,
+# и очередь записи стояла неделю. Заводить вариант под каждую экзотическую
+# валюту владелец не хочет (решение 28.12.2026). В Dropbox и реестре
+# валюта остаётся настоящей, исходная сумма видна в строке оригинала.
+BOARD_CURRENCIES = frozenset({"EUR", "USD", "ILS", "GEL", "AZN"})
+FALLBACK_CURRENCY = "USD"
+
+
+def on_board(doc: Document) -> bool:
+    """Есть ли валюта документа среди вариантов колонки Currency."""
+    return currency_codes.canonical(doc.currency) in BOARD_CURRENCIES
+
+
+def original_amount(doc: Document, usd: Decimal | None = None) -> str | None:
     """`1770.00 ILS @ 3.4812 (ecb, 2026-09-18)` — одной строкой, без формул.
 
     Через полгода цифру в евро должно быть чем объяснить, не поднимая базу.
+    Валюта не с доски идёт с долларовым эквивалентом впереди:
+    `≈ 105.30 USD ← 52834.70 KZT @ 537.5 (nbg, 2026-12-22)`.
     """
     if doc.amount is None or not doc.currency:
         return None
@@ -142,10 +158,12 @@ def original_amount(doc: Document) -> str | None:
     if doc.fx_rate is not None and doc.fx_source and doc.fx_source != "eur":
         when = doc.fx_rate_date.isoformat() if doc.fx_rate_date else "?"
         text += f" @ {Decimal(str(doc.fx_rate)).normalize()} ({doc.fx_source}, {when})"
+    if usd is not None and not on_board(doc):
+        text = f"≈ {_money(usd)} {FALLBACK_CURRENCY} ← {text}"
     return text
 
 
-def fields(doc: Document) -> dict[str, object]:
+def fields(doc: Document, usd: Decimal | None = None) -> dict[str, object]:
     """Наши поля -> значения в формате Monday, ещё без привязки к id колонок.
 
     Поля со значением None сюда не попадают вовсе: пустое поле на доске и
@@ -157,7 +175,12 @@ def fields(doc: Document) -> dict[str, object]:
     if doc.amount_eur is not None:
         out[AMOUNT_EUR] = _money(doc.amount_eur)
     if doc.currency:
-        out[CURRENCY] = {"label": currency_codes.canonical(doc.currency)}
+        if on_board(doc):
+            out[CURRENCY] = {"label": currency_codes.canonical(doc.currency)}
+        elif usd is not None:
+            out[CURRENCY] = {"label": FALLBACK_CURRENCY}
+        # Ни варианта на доске, ни долларового эквивалента: колонка пустая,
+        # исходная валюта остаётся в строке оригинала. Не стопорить очередь.
     if doc.doc_date:
         out[DOC_DATE] = {"date": doc.doc_date.isoformat()}
     # Дата оплаты проставляется только у квитанции: у счёта её попросту нет,
@@ -191,7 +214,7 @@ def fields(doc: Document) -> dict[str, object]:
         out[VENDOR] = doc.vendor[:255]
     if doc.company in PAYER_LABELS:
         out[PAYER] = {"label": PAYER_LABELS[doc.company]}
-    original = original_amount(doc)
+    original = original_amount(doc, usd)
     if original:
         out[AMOUNT_ORIGINAL] = original
     if doc.category:
