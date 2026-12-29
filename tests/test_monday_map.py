@@ -290,24 +290,24 @@ def test_ленты_нет_когда_нечего_сказать():
     assert monday_map.update_body(make_doc(), [], []) is None
 
 
-# ── валюта, которой нет среди вариантов доски (KZT, 28.12.2026) ───────────
+# ── валюта, которой нет среди вариантов доски (28.12.2026) ────────────────
 
 
 def _kzt(**kw):
-    base = dict(currency="KZT", amount=Decimal("52834.70"), amount_eur=Decimal("98.05"),
+    base = dict(currency="UZS", amount=Decimal("52834.70"), amount_eur=Decimal("98.05"),
                 fx_rate=Decimal("538.85"), fx_source="nbg", fx_rate_date=date(2026, 12, 22))
     base.update(kw)
     return make_doc(**base)
 
 
 def test_валюта_не_с_доски_едет_долларами():
-    """Варианта KZT в колонке Currency нет: доска отвергала строку,
-    и очередь стояла неделю."""
+    """Варианта нет в колонке Currency: 22.12.2026 доска отвергала
+    строку с KZT, и очередь стояла неделю."""
     values = monday_map.fields(_kzt(), usd=Decimal("115.32"))
     assert values[monday_map.CURRENCY] == {"label": "USD"}
     assert values[monday_map.AMOUNT_EUR] == "98.05"
     assert values[monday_map.AMOUNT_ORIGINAL] == (
-        "≈ 115.32 USD ← 52834.70 KZT @ 538.85 (nbg, 2026-12-22)"
+        "≈ 115.32 USD ← 52834.70 UZS @ 538.85 (nbg, 2026-12-22)"
     )
 
 
@@ -315,11 +315,18 @@ def test_без_долларов_валюта_не_с_доски_не_пишет
     """Курса доллара нет — колонка Currency пустая, но строка уезжает."""
     values = monday_map.fields(_kzt(), usd=None)
     assert monday_map.CURRENCY not in values
-    assert values[monday_map.AMOUNT_ORIGINAL].startswith("52834.70 KZT")
+    assert values[monday_map.AMOUNT_ORIGINAL].startswith("52834.70 UZS")
 
 
 def test_валюта_с_доски_долларами_не_подменяется():
     values = monday_map.fields(make_doc(currency="GEL", amount=Decimal("10"),
                                         amount_eur=Decimal("3")), usd=Decimal("3.5"))
     assert values[monday_map.CURRENCY] == {"label": "GEL"}
+    assert "USD" not in values[monday_map.AMOUNT_ORIGINAL]
+
+
+def test_тенге_теперь_едет_своей_валютой():
+    """Вариант KZT заведён на доске 29.12.2026."""
+    values = monday_map.fields(_kzt(currency="KZT"), usd=Decimal("113.66"))
+    assert values[monday_map.CURRENCY] == {"label": "KZT"}
     assert "USD" not in values[monday_map.AMOUNT_ORIGINAL]
